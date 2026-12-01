@@ -1,4 +1,4 @@
-name: Crear APK Android - Peso Claro
+name: Crear APK Android - Peso Claro (Gratis con GitHub)
 
 on:
   push:
@@ -10,12 +10,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: peso-claro-android-preview
+  group: peso-claro-android-apk
   cancel-in-progress: true
 
 jobs:
   build-android:
-    name: Generar APK
+    name: Generar APK sin Expo
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
@@ -26,26 +26,48 @@ jobs:
         with:
           node-version: 22
 
-      - name: Instalar dependencias
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar dependencias del proyecto
         run: npm install
 
-      - name: Vincular proyecto de Expo
-        run: npx eas-cli@latest init --account vicluna --non-interactive
+      - name: Generar proyecto nativo de Android
+        run: npx expo prebuild --platform android --no-install
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CI: "1"
 
-      - name: Cancelar compilaciones anteriores pendientes
-        run: npx eas-cli@latest build:cancel --platform android --profile preview --non-interactive || true
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Enviar APK a compilar
-        run: npx eas-cli@latest build --platform android --profile preview --non-interactive
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Enlace de descargas
-        if: always()
+      - name: Instalar SDK y herramientas necesarias
         run: |
-          echo "## Peso Claro - APK Android" >> "$GITHUB_STEP_SUMMARY"
-          echo "Abre [tus compilaciones de Peso Claro](https://expo.dev/accounts/vicluna/projects/peso-claro/builds) para consultar el estado y descargar el APK cuando termine." >> "$GITHUB_STEP_SUMMARY"
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+
+      - name: Compilar APK de instalación
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Preparar archivo descargable
+        run: cp android/app/build/outputs/apk/release/app-release.apk Peso-Claro.apk
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Peso-Claro-APK
+          path: Peso-Claro.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Mostrar enlace de descarga
+        if: success()
+        run: |
+          echo "## APK de Peso Claro" >> "$GITHUB_STEP_SUMMARY"
+          echo "La compilación terminó correctamente. Descarga **Peso-Claro.apk** desde la sección **Artifacts** de esta ejecución." >> "$GITHUB_STEP_SUMMARY"
+          echo "El archivo estará disponible durante 30 días." >> "$GITHUB_STEP_SUMMARY"
